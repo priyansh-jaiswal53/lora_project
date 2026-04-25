@@ -1,92 +1,87 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { db, ref, onValue } from '../lib/firebase';
+import toast from 'react-hot-toast';
 
 const DataContext = createContext();
 
 export const DataProvider = ({ children }) => {
-  const [liveData, setLiveData] = useState({
-    temperature: 0,
-    humidity: 0,
-    rssi: 0,
-    snr: 0,
-    packetCount: 0,
-    nodeId: 'NODE_01',
-    status: 'offline',
-    lastUpdated: Date.now()
+  const [nodes, setNodes] = useState({
+    node1: { temperature: 0, humidity: 0, rssi: 0, snr: 0, status: 'offline', lastUpdated: 0, type: 'TH' },
+    node2: { light: 0, rssi: 0, snr: 0, status: 'offline', lastUpdated: 0, type: 'LDR' }
   });
 
   const [history, setHistory] = useState([]);
+  const [systemStatus, setSystemStatus] = useState('offline');
+
   const [settings, setSettings] = useState({
-    tempThreshold: 40,
-    humThreshold: 20,
-    rssiThreshold: -110,
-    refreshRate: 5000
+    tempHigh: 35,
+    tempLow: 15,
+    humHigh: 70,
+    humLow: 30,
+    lightDark: 300,
+    lightBright: 800,
+    offlineTimeout: 30000 // 30 seconds
   });
 
+  // Independent Offline detection for each node
   useEffect(() => {
-    // Live Data Listener
-    const liveRef = ref(db, 'liveData');
-    const isMockMode = !import.meta.env.VITE_FIREBASE_API_KEY || import.meta.env.VITE_FIREBASE_API_KEY === 'YOUR_API_KEY';
-
-    if (isMockMode) {
-      console.log("🛠️ Running in Mock Mode (No Firebase Credentials Found)");
-      const demoInterval = setInterval(() => {
-        setLiveData(prev => ({
-          ...prev,
-          temperature: 25 + Math.random() * 5,
-          humidity: 50 + Math.random() * 20,
-          rssi: -70 - Math.random() * 30,
-          snr: 5 + Math.random() * 5,
-          packetCount: prev.packetCount + 1,
-          lastUpdated: Date.now(),
-          status: 'online'
-        }));
-      }, 3000);
-
-      // Generate initial mock history
-      const mockHistory = Array.from({ length: 20 }).map((_, i) => ({
-        id: `mock-${i}`,
-        temperature: 25 + Math.random() * 5,
-        humidity: 50 + Math.random() * 20,
-        rssi: -80 + Math.random() * 10,
-        packetCount: 100 + i,
-        timestamp: Date.now() - (20 - i) * 600000
-      }));
-      setHistory(mockHistory);
-
-      return () => clearInterval(demoInterval);
-    }
-
-    const unsubscribeLive = onValue(liveRef, (snapshot) => {
-      const data = snapshot.val();
-      if (data) {
-        setLiveData(data);
-      }
-    });
-
-    // History Listener (Last 100 entries for charts)
-    const historyRef = ref(db, 'history');
-    const unsubscribeHistory = onValue(historyRef, (snapshot) => {
-      const data = snapshot.val();
-      if (data) {
-        // Convert object to array and sort by timestamp
-        const logs = Object.keys(data).map(key => ({
-          id: key,
-          ...data[key]
-        })).sort((a, b) => a.timestamp - b.timestamp);
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setNodes(prev => {
+        let anyOnline = false;
+        const updated = { ...prev };
         
-        setHistory(logs.slice(-100)); // Keep last 100 for performance
-      }
-    });
+        Object.keys(updated).forEach(key => {
+          if (updated[key].lastUpdated > 0 && (now - updated[key].lastUpdated > settings.offlineTimeout)) {
+            updated[key].status = 'offline';
+          }
+          if (updated[key].status === 'online') anyOnline = true;
+        });
+        
+        setSystemStatus(anyOnline ? 'online' : 'offline');
+        return updated;
+      });
+    }, 5000);
+
+    return () => clearInterval(timer);
+  }, [settings.offlineTimeout]);
+
+  // SEPARATE LISTENERS for independent node status tracking
+  useEffect(() => {
+    const setupListener = (nodeKey) => {
+      const nodeRef = ref(db, `nodes/${nodeKey}`);
+      return onValue(nodeRef, (snapshot) => {
+        const data = snapshot.val();
+        if (data) {
+          const timestamp = Date.now();
+          setNodes(prev => ({
+            ...prev,
+            [nodeKey]: { 
+              ...data, 
+              lastUpdated: timestamp, 
+              status: 'online' 
+            }
+          }));
+
+          // Add specific node update to history
+          setHistory(h => [...h.slice(-99), { [nodeKey]: data, timestamp, source: nodeKey }]);
+        }
+      }, (error) => {
+        console.error(`Error listening to ${nodeKey}:`, error);
+      });
+    };
+
+    const unsub1 = setupListener('node1');
+    const unsub2 = setupListener('node2');
 
     return () => {
-      unsubscribeLive();
-      unsubscribeHistory();
+      unsub1();
+      unsub2();
     };
   }, []);
 
   return (
-    <DataContext.Provider value={{ liveData, history, settings, setSettings }}>
+    <DataContext.Provider value={{ nodes, history, systemStatus, settings, setSettings }}>
       {children}
     </DataContext.Provider>
   );

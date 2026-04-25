@@ -1,18 +1,21 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 import { Cpu, Wifi, Radio, Zap, Info, Binary } from 'lucide-react';
+import { useData } from '../context/DataContext';
 
-const DeviceInfoGroup = ({ title, items }) => (
-  <div className="glass-card p-6 flex flex-col gap-4">
-    <h3 className="font-bold text-sm text-accent-cyan uppercase tracking-widest flex items-center gap-2">
-       {title === 'Sender Node' ? <Radio className="w-4 h-4" /> : <Wifi className="w-4 h-4" />}
+const DeviceInfoGroup = ({ title, items, status }) => (
+  <div className={`glass-card p-6 flex flex-col gap-4 border-l-4 ${status === 'online' ? 'border-l-success' : 'border-l-alert'}`}>
+    <h3 className="font-bold text-xs text-slate-300 uppercase tracking-widest flex items-center gap-2">
+       {title.includes('Node') ? <Radio className="w-4 h-4 text-accent-cyan" /> : <Wifi className="w-4 h-4 text-accent-purple" />}
        {title}
+       <span className={`ml-auto text-[9px] px-2 py-0.5 rounded-full ${status === 'online' ? 'bg-success/10 text-success' : 'bg-alert/10 text-alert'}`}>
+         {status.toUpperCase()}
+       </span>
     </h3>
-    <div className="space-y-4">
+    <div className="space-y-4 mt-2">
       {items.map((item) => (
-        <div key={item.label} className="flex justify-between items-center border-b border-white/[0.03] pb-3 last:border-0 last:pb-0">
-          <span className="text-sm text-slate-500 font-medium">{item.label}</span>
-          <span className="text-sm text-white font-bold">{item.value}</span>
+        <div key={item.label} className="flex justify-between items-center border-b border-white/[0.03] pb-2 last:border-0 last:pb-0">
+          <span className="text-[11px] text-slate-500 font-bold uppercase">{item.label}</span>
+          <span className="text-xs text-white font-medium">{item.value}</span>
         </div>
       ))}
     </div>
@@ -20,51 +23,49 @@ const DeviceInfoGroup = ({ title, items }) => (
 );
 
 const Device = () => {
-  const senderInfo = [
-    { label: 'Node ID', value: 'NODE_01' },
-    { label: 'Sensor Type', value: 'AHT20' },
-    { label: 'MCU', value: 'ESP32-C3' },
-    { label: 'LoRa Frequency', value: '433 MHz' },
-    { label: 'Spreading Factor', value: 'SF7' },
-    { label: 'TX Power', value: '17 dBm' },
+  const { nodes } = useData();
+
+  const node1Info = [
+    { label: 'Sensor', value: 'AHT20 (TH)' },
+    { label: 'Protocol', value: 'LoRa 433MHz' },
+    { label: 'RSSI', value: `${nodes.node1.rssi} dBm` },
+    { label: 'Last SNR', value: `${nodes.node1.snr} dB` },
   ];
 
-  const receiverInfo = [
-    { label: 'Receiver Name', value: 'GATEWAY_MASTER' },
-    { label: 'MCU', value: 'ESP32 DevKit V1' },
-    { label: 'WiFi Status', value: 'Connected (SSID: IoT_Lab)' },
-    { label: 'Local IP', value: '192.168.1.104' },
-    { label: 'Last Sync', value: '12 seconds ago' },
-    { label: 'Firmware', value: 'v2.1.0-stable' },
+  const node2Info = [
+    { label: 'Sensor', value: 'LDR (Light)' },
+    { label: 'Protocol', value: 'LoRa 433MHz' },
+    { label: 'RSSI', value: `${nodes.node2.rssi} dBm` },
+    { label: 'Last SNR', value: `${nodes.node2.snr} dB` },
   ];
 
   return (
-    <div className="space-y-8 pb-20 lg:pb-8">
+    <div className="space-y-8 pb-24 lg:pb-12">
       <header>
-        <h2 className="text-3xl font-bold text-white tracking-tight">Device Configuration</h2>
-        <p className="text-slate-400 text-sm">Technical specifications and hardware parameters</p>
+        <h2 className="text-3xl font-bold text-white tracking-tight">Infrastructure</h2>
+        <p className="text-slate-400 text-sm">Real-time status of LoRa transmission nodes</p>
       </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <DeviceInfoGroup title="Sender Node" items={senderInfo} />
-        <DeviceInfoGroup title="Receiver Node" items={receiverInfo} />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <DeviceInfoGroup title="Node 1 (Environmental)" items={node1Info} status={nodes.node1.status} />
+        <DeviceInfoGroup title="Node 2 (Ambient Light)" items={node2Info} status={nodes.node2.status} />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-         <div className="glass-card p-6 bg-gradient-to-br from-accent-cyan/5 to-transparent border-accent-cyan/10">
-            <Zap className="w-8 h-8 text-accent-cyan mb-4" />
-            <h4 className="font-bold text-white mb-1">Ultra Low Power</h4>
-            <p className="text-xs text-slate-400">Deep sleep enabled on sender node for extended battery life.</p>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+         <div className="glass-card p-6 border-white/5">
+            <Zap className="w-6 h-6 text-accent-cyan mb-3" />
+            <h4 className="text-sm font-bold text-white mb-1 tracking-tight">Polling Logic</h4>
+            <p className="text-[10px] text-slate-500 leading-relaxed">System polls nodes sequentially with a 2-second gap to prevent LoRa packet collision.</p>
          </div>
-         <div className="glass-card p-6 bg-gradient-to-br from-accent-purple/5 to-transparent border-accent-purple/10">
-            <Binary className="w-8 h-8 text-accent-purple mb-4" />
-            <h4 className="font-bold text-white mb-1">Encrypted Payload</h4>
-            <p className="text-xs text-slate-400">LoRa packets are encrypted with AES-128 before transmission.</p>
+         <div className="glass-card p-6 border-white/5">
+            <Binary className="w-6 h-6 text-accent-purple mb-3" />
+            <h4 className="text-sm font-bold text-white mb-1 tracking-tight">Data Integrity</h4>
+            <p className="text-[10px] text-slate-500 leading-relaxed">Checksum validation on all incoming radio packets before Firebase synchronization.</p>
          </div>
-         <div className="glass-card p-6 bg-gradient-to-br from-success/5 to-transparent border-success/10">
-            <Info className="w-8 h-8 text-success mb-4" />
-            <h4 className="font-bold text-white mb-1">FOTA Ready</h4>
-            <p className="text-xs text-slate-400">Firmware Over-The-Air updates are supported via Gateway.</p>
+         <div className="glass-card p-6 border-white/5">
+            <Info className="w-6 h-6 text-success mb-3" />
+            <h4 className="text-sm font-bold text-white mb-1 tracking-tight">Node Recovery</h4>
+            <p className="text-[10px] text-slate-500 leading-relaxed">Automatic retry mechanism (3 attempts) if a node fails to acknowledge a data request.</p>
          </div>
       </div>
     </div>
